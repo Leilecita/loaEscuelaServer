@@ -92,4 +92,76 @@ class LoginController extends BaseController
         $txt = "Contraseña : ".$password;
         mail($to,$subject,$txt);
     }
+
+    function resetPassword()
+    {
+        // Tu app envía el token en la cabecera "Session"
+        $adminToken = $_SERVER['HTTP_SESSION'] ?? '';
+
+        if ($adminToken === '') {
+            $this->returnError(401, 'Token de administrador requerido');
+            return;
+        }
+
+        // Verificar que el token pertenezca a un administrador
+        $admin = $this->model->find([
+            'token = "' . addslashes($adminToken) . '"',
+            'level = "admin"'
+        ]);
+
+        if (!$admin) {
+            $this->returnError(403, 'No tenés permisos de administrador');
+            return;
+        }
+
+        // Leer los datos enviados en JSON
+        $data = json_decode(file_get_contents('php://input'), true);
+
+        $userId = (int)($data['user_id'] ?? 0);
+        $newPassword = trim($data['password'] ?? '');
+
+        if ($userId <= 0) {
+            $this->returnError(400, 'ID de usuario inválido');
+            return;
+        }
+
+        if ($newPassword === '') {
+            $this->returnError(400, 'La nueva contraseña es obligatoria');
+            return;
+        }
+
+        if (strlen($newPassword) < 6) {
+            $this->returnError(
+                400,
+                'La contraseña debe tener al menos 6 caracteres'
+            );
+            return;
+        }
+
+        // Buscar el usuario cuya contraseña se quiere cambiar
+        $user = $this->model->findById($userId);
+
+        if (!$user) {
+            $this->returnError(404, 'Usuario no encontrado');
+            return;
+        }
+
+        // Usar el mismo método de hash que usa el login
+        $passwordHashed = SessionHelper::passwordToHash($newPassword);
+
+        // Actualizar contraseña y cerrar sesiones anteriores
+        $updated = $this->model->update($userId, [
+            'hash_password' => $passwordHashed,
+            'token' => null
+        ]);
+
+        if (!$updated) {
+            $this->returnError(500, 'No se pudo actualizar la contraseña');
+            return;
+        }
+
+        $this->returnSuccess(200, [
+            'message' => 'Contraseña blanqueada correctamente'
+        ]);
+    }
 }
