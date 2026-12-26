@@ -95,7 +95,6 @@ class LoginController extends BaseController
 
     function resetPassword()
     {
-        // La app envía el token en la cabecera "Session"
         $adminToken = $_SERVER['HTTP_SESSION'] ?? '';
 
         if ($adminToken === '') {
@@ -103,7 +102,7 @@ class LoginController extends BaseController
             return;
         }
 
-        // Validar que el token pertenezca a un administrador
+        // Verificar que el token pertenezca a un administrador
         $admin = $this->model->find([
             'token = "' . addslashes($adminToken) . '"',
             'level = "admin"'
@@ -114,7 +113,6 @@ class LoginController extends BaseController
             return;
         }
 
-        // Leer el JSON recibido desde la app
         $data = json_decode(file_get_contents('php://input'), true);
 
         if (!is_array($data)) {
@@ -143,7 +141,6 @@ class LoginController extends BaseController
             return;
         }
 
-        // Buscar el usuario seleccionado
         $user = $this->model->findById($userId);
 
         if (!$user) {
@@ -151,13 +148,15 @@ class LoginController extends BaseController
             return;
         }
 
-        // Generar el hash con el mismo método usado en el login
         $passwordHashed = SessionHelper::passwordToHash($newPassword);
 
-        // Actualizar la contraseña y cerrar sesiones anteriores
+        // La columna token no acepta NULL.
+        // Se genera uno nuevo para invalidar el token anterior.
+        $newToken = SessionHelper::genrateSessionToken();
+
         $this->model->update($userId, [
             'hash_password' => $passwordHashed,
-            'token' => null
+            'token' => $newToken
         ]);
 
         $this->returnSuccess(200, [
